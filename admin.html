@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Admin - Gestion des livres</title>
+<style>
+body { font-family: sans-serif; max-width: 900px; margin: auto; padding: 20px; background:#f5f5f5; }
+h1 { text-align:center; color:#007bff; }
+#search-bar { padding:15px; background:white; box-shadow:0 2px 4px rgba(0,0,0,0.1); display:flex; flex-direction:column; gap:10px; margin-bottom:20px; }
+#search-bar div { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+#search-input, #yearMin, #yearMax { padding:10px; font-size:1em; border-radius:5px; border:1px solid #ccc; width:120px; }
+#search-btn { padding:10px 15px; border:none; border-radius:5px; background:#007bff; color:white; cursor:pointer; }
+#search-btn:hover { background:#0056b3; }
+#tags-bar { display:flex; flex-wrap:wrap; gap:10px; margin-top:5px; }
+.tag-pill { padding:5px 12px; border-radius:20px; cursor:pointer; color:black; font-size:0.9em; transition: transform 0.2s; user-select:none; background:#ccc; }
+.tag-pill:hover { transform: scale(1.05); }
+.tag-selected { border:2px solid black; }
+#booksContainer { display:grid; grid-template-columns: repeat(auto-fill,minmax(250px,1fr)); gap:20px; margin-top:20px; }
+.book-card { background:white; border-radius:10px; padding:15px; box-shadow:0 2px 8px rgba(0,0,0,0.1); display:flex; flex-direction:column; }
+.book-card img { width:100%; height:180px; object-fit:cover; border-radius:5px; margin-bottom:10px; }
+.book-card h3 { margin:0 0 5px 0; font-size:1.2em; }
+.book-card p { margin:0; color:#555; font-size:0.9em; }
+.modifyBtn { background:#007bff; color:white; border:none; border-radius:5px; padding:6px 10px; margin-top:5px; cursor:pointer; }
+.modifyBtn:hover { background:#0056b3; }
+.deleteBtn { background:#dc3545; color:white; border:none; border-radius:5px; padding:6px 10px; margin-top:5px; cursor:pointer; }
+.deleteBtn:hover { background:#a71d2a; }
+#addNew, #tagsAdmin { background:#28a745; color:white; padding:10px 15px; margin-bottom:20px; display:inline-block; border-radius:5px; text-decoration:none; margin-right:10px; }
+#addNew:hover, #tagsAdmin:hover { background:#1e7e34; }
+</style>
+</head>
+<body>
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+    <h1>Gestion des livres</h1>
+    <button id="homeBtn" style="width: auto; padding:8px 15px; border:none; border-radius:5px; background:#007bff; color:white; cursor:pointer;">Accueil</button>
+  </div>
+<a href="add.html" id="addNew">➕ Ajouter un nouveau livre</a>
+<a href="tags_admin.html" id="tagsAdmin">🔧 Gérer les tags</a>
+
+<div id="search-bar">
+  <div>
+    <input type="text" id="search-input" placeholder="Rechercher un livre...">
+    <input type="number" id="yearMin" placeholder="Année min">
+    <input type="number" id="yearMax" placeholder="Année max">
+    <button id="search-btn">🔍 Rechercher</button>
+  </div>
+  <div id="tags-bar">Chargement des tags...</div>
+</div>
+
+<div id="booksContainer">Chargement...</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-app.js";
+import { getFirestore, collection, getDocs, doc, deleteDoc, getDoc } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-firestore.js";
+import { getStorage, ref, deleteObject } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-storage.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-auth.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyDZkoHV16YJzxBCGPJm5Ke8yNLCbLKsTXw",
+    authDomain: "livres-a48d2.firebaseapp.com",
+    projectId: "livres-a48d2",
+    storageBucket: "livres-a48d2.firebasestorage.app",
+    messagingSenderId: "444992460",
+    appId: "1:444992460:web:e7e507c90373118148ab69",
+    measurementId: "G-YKS4WR6L89"
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const storage = getStorage(app);
+const auth = getAuth();
+
+document.getElementById("homeBtn").onclick = () => window.location.href = "index.html";
+
+let allBooks = [];
+let allTags = [];
+let activeTags = new Set();
+let searchTerm = "";
+let yearMin = null;
+let yearMax = null;
+
+async function isAdmin(uid){
+  if(!uid) return false;
+  const snap = await getDoc(doc(db,"admins",uid));
+  return snap.exists();
+}
+
+async function deletePhotoFromUrl(url){
+  try{
+    const path = decodeURIComponent(url.split("/o/")[1].split("?")[0]);
+    const fileRef = ref(storage,path);
+    await deleteObject(fileRef);
+  } catch(e){ console.log("Erreur suppression photo :", e); }
+}
+
+async function loadBooks(){
+  const container = document.getElementById("booksContainer");
+  container.innerHTML = "Chargement...";
+  const snapshot = await getDocs(collection(db,"books"));
+  allBooks = snapshot.docs.map(d=>({id:d.id, ...d.data()}));
+  renderBooks();
+}
+
+async function loadTags(){
+  const tagsBar = document.getElementById("tags-bar");
+  tagsBar.innerHTML = "";
+  const snapshot = await getDocs(collection(db,"tags"));
+  allTags = snapshot.docs.map(d=>({id:d.id, ...d.data()}));
+  allTags.forEach(tag=>{
+    const pill = document.createElement("div");
+    pill.className="tag-pill";
+    pill.textContent=`#${tag.name}`;
+    pill.style.background=tag.color || "#ccc";
+    pill.style.color="black";
+    pill.onclick=()=>{
+      if(activeTags.has(tag.id)){
+        activeTags.delete(tag.id);
+        pill.classList.remove("tag-selected");
+      } else {
+        activeTags.add(tag.id);
+        pill.classList.add("tag-selected");
+      }
+      renderBooks();
+    };
+    tagsBar.appendChild(pill);
+  });
+}
+
+function renderBooks(){
+  const container = document.getElementById("booksContainer");
+  container.innerHTML = "";
+
+  const user = auth.currentUser;
+  const adminCheck = user ? true : false;
+
+  let filtered = allBooks.filter(b=>{
+    let keep=true;
+    if(searchTerm.trim() && !(b.titre?.toLowerCase().includes(searchTerm) || b.auteur?.toLowerCase().includes(searchTerm))) keep=false;
+    if(activeTags.size>0 && (!b.tags || ![...activeTags].every(t=>b.tags.includes(t)))) keep=false;
+    const anneeNum = parseInt(b.annee);
+    if(!isNaN(anneeNum)){
+      if(yearMin!==null && anneeNum<yearMin) keep=false;
+      if(yearMax!==null && anneeNum>yearMax) keep=false;
+    }
+    return keep;
+  });
+
+   // Tri chronologique : du plus ancien au plus récent
+  filtered.sort((a,b)=>{
+    const aYear = parseInt(a.annee) || 0;
+    const bYear = parseInt(b.annee) || 0;
+    return aYear - bYear;
+  });
+  
+  if(filtered.length===0){
+    container.innerHTML="<p>Aucun livre trouvé.</p>";
+    return;
+  }
+
+  filtered.forEach(b=>{
+    const firstPhoto = (b.photos && b.photos.length>0)?b.photos[0]:"";
+    const anneeText = b.annee ? ` (${b.annee})` : "";
+    const card = document.createElement("div");
+    card.className="book-card";
+    card.innerHTML=`
+      ${firstPhoto? `<img src="${firstPhoto}" alt="Couverture">`:""}
+      <h3>${b.titre??"Sans titre"}</h3>
+      <p>${b.auteur??"?"}${anneeText}</p>
+    `;
+
+    if(adminCheck){
+      const modifyBtn = document.createElement("button");
+      modifyBtn.textContent="✏️ Modifier";
+      modifyBtn.className="modifyBtn";
+      modifyBtn.onclick = ()=> window.location.href=`book_admin.html?id=${b.id}`;
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.textContent="🗑 Supprimer";
+      deleteBtn.className="deleteBtn";
+      deleteBtn.onclick = async ()=>{
+        if(!confirm(`Supprimer le livre "${b.titre}" ?`)) return;
+        if(b.photos) for(const url of b.photos) await deletePhotoFromUrl(url);
+        await deleteDoc(doc(db,"books",b.id));
+        loadBooks();
+      };
+
+      card.appendChild(modifyBtn);
+      card.appendChild(deleteBtn);
+    }
+
+    container.appendChild(card);
+  });
+}
+
+document.getElementById("search-btn").onclick = ()=>{
+  searchTerm = document.getElementById("search-input").value.toLowerCase();
+  const minVal = document.getElementById("yearMin").value;
+  const maxVal = document.getElementById("yearMax").value;
+  yearMin = minVal ? parseInt(minVal) : null;
+  yearMax = maxVal ? parseInt(maxVal) : null;
+  renderBooks();
+};
+
+onAuthStateChanged(auth, async user=>{
+  if(!user) window.location.href="index.html";
+  await loadTags();
+  await loadBooks();
+});
+</script>
+</body>
+</html>

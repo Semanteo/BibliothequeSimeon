@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>S'inscrire</title>
+<style>
+body { font-family:'Segoe UI', sans-serif; padding:30px; background:#f5f5f5; }
+form { background:white; padding:20px; border-radius:10px; max-width:400px; margin:auto; box-shadow:0 2px 8px rgba(0,0,0,0.1); }
+input, button { width:100%; padding:8px; margin-bottom:10px; font-size:1em; }
+button { background:#007bff; color:white; border:none; border-radius:5px; cursor:pointer; }
+button:hover { background:#0056b3; }
+#backBtn { background:#555; margin-top:10px; }
+#backBtn:hover { background:#333; }
+</style>
+</head>
+<body>
+<h1 style="text-align:center;">S'inscrire</h1>
+<form id="registerForm">
+  <input type="email" id="email" placeholder="Email" required>
+  <input type="password" id="password" placeholder="Mot de passe" required>
+  <button type="submit">Créer un compte</button>
+</form>
+<button id="backBtn">Retour à l'accueil</button>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-auth.js";
+import { getFirestore, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-firestore.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyDZkoHV16YJzxBCGPJm5Ke8yNLCbLKsTXw",
+    authDomain: "livres-a48d2.firebaseapp.com",
+    projectId: "livres-a48d2",
+    storageBucket: "livres-a48d2.firebasestorage.app",
+    messagingSenderId: "444992460",
+    appId: "1:444992460:web:e7e507c90373118148ab69",
+    measurementId: "G-YKS4WR6L89"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+document.getElementById("backBtn").onclick = () => {
+  window.location.href = "index.html";
+};
+
+document.getElementById("registerForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const email = document.getElementById("email").value;
+  const password = document.getElementById("password").value;
+
+  try {
+    const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+    const user = userCredential.user;
+
+    // Création du document dans "admins" avec role "user" forcé
+    await setDoc(doc(db, "admins", user.uid), {
+      email: user.email,
+      role: "user",
+      createdAt: serverTimestamp()
+    });
+
+    alert("Compte créé avec succès !");
+    window.location.href = "index.html";
+  } catch (err) {
+    alert("Erreur : " + err.message);
+  }
+};
+</script>
+</body>
+</html>

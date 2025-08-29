@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Catalogue de livres</title>
+<style>
+body { font-family: 'Segoe UI', sans-serif; margin:0; background:#f5f5f5; }
+header { background:#007bff; color:white; padding:20px; display:flex; justify-content:space-between; align-items:center; }
+header span { font-size:1.5em; font-weight:bold; }
+#search-bar { padding:15px; background:white; box-shadow:0 2px 4px rgba(0,0,0,0.1); display:flex; flex-direction:column; gap:10px; }
+#search-bar div { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+#search-input, #yearMin, #yearMax { padding:10px; font-size:1em; border-radius:5px; border:1px solid #ccc; width:120px; }
+#search-btn, #resetBtn { padding:10px 15px; border:none; border-radius:5px; background:#007bff; color:white; cursor:pointer; }
+#search-btn:hover, #resetBtn:hover { background:#0056b3; }
+#tags-bar { display:flex; flex-wrap:wrap; gap:10px; margin-top:5px; }
+.tag-pill { padding:5px 12px; border-radius:20px; cursor:pointer; color:black; font-size:0.9em; transition: transform 0.2s, border 0.2s; user-select:none; }
+.tag-pill:hover { transform: scale(1.05); }
+.tag-selected { border:2px solid black; }
+#controls { display:flex; justify-content:space-between; align-items:center; padding:10px 20px; background:white; box-shadow:0 2px 4px rgba(0,0,0,0.1); margin-top:10px; border-radius:8px; }
+#controls select { padding:5px 8px; border-radius:5px; border:1px solid #ccc; }
+#liste { display:grid; grid-template-columns: repeat(auto-fill,minmax(220px,1fr)); gap:20px; padding:20px; }
+.book-card { background:white; border-radius:10px; padding:15px; box-shadow:0 2px 8px rgba(0,0,0,0.1); transition: transform 0.2s, box-shadow 0.2s; }
+.book-card:hover { transform:translateY(-5px); box-shadow:0 4px 12px rgba(0,0,0,0.2); }
+.book-card img { width:100%; height:180px; object-fit:cover; border-radius:8px; margin-bottom:10px; }
+.book-card h3 { margin:0 0 5px 0; font-size:1.2em; }
+.book-card p { margin:0; color:#555; font-size:0.9em; }
+.book-card a { display:inline-block; margin-top:8px; color:#007bff; text-decoration:none; font-weight:bold; }
+.book-card a:hover { color:#0056b3; }
+#pagination { display:flex; justify-content:center; gap:5px; margin:20px 0; }
+#pagination button { padding:5px 10px; border-radius:5px; border:1px solid #007bff; background:white; color:#007bff; cursor:pointer; }
+#pagination button:hover { background:#007bff; color:white; }
+#pagination button:disabled { background:#007bff; color:white; cursor:default; }
+header button {
+  padding: 8px 15px;
+  font-size: 0.9em;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  background: #007bff;
+  color: white;
+  font-weight: bold;
+  transition: background 0.2s;
+}
+
+header button:hover {
+  background: #0056b3;
+}
+
+header button:disabled {
+  background: #e0e0e0;
+  color: #888;
+  cursor: default;
+}
+
+header button + button {
+  margin-left: 10px;
+}
+
+</style>
+</head>
+<body>
+<header>
+  <span>Catalogue de livres</span>
+  <div>
+    <button id="loginBtn">Se connecter</button>
+    <button id="registerBtn">S'enregistrer</button>
+    <button id="logoutBtn" style="display:none;">Se déconnecter</button>
+  </div>
+</header>
+
+<div id="search-bar">
+  <div>
+    <input type="text" id="search-input" placeholder="Rechercher un livre...">
+    <input type="number" id="yearMin" placeholder="Année min">
+    <input type="number" id="yearMax" placeholder="Année max">
+    <button id="search-btn">🔍 Rechercher</button>
+    <button id="resetBtn">↺ Réinitialiser</button>
+  </div>
+  <div id="tags-bar">Chargement des tags...</div>
+</div>
+
+<div id="controls">
+  <div>Résultats affichés : <span id="resultCount">0</span></div>
+  <div style="display:flex; gap:10px; align-items:center;">
+    <label for="perPageSelect">Résultats par page:</label>
+    <select id="perPageSelect">
+      <option value="10">10</option>
+      <option value="20">20</option>
+      <option value="50">50</option>
+      <option value="100">100</option>
+    </select>
+  </div>
+</div>
+
+<div id="liste">Chargement...</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-app.js";
+import { getFirestore, collection, getDocs, doc, getDoc } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDZkoHV16YJzxBCGPJm5Ke8yNLCbLKsTXw",
+  authDomain: "livres-a48d2.firebaseapp.com",
+  projectId: "livres-a48d2",
+  storageBucket: "livres-a48d2.firebasestorage.app",
+  messagingSenderId: "444992460",
+  appId: "1:444992460:web:e7e507c90373118148ab69",
+  measurementId: "G-YKS4WR6L89"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+// Auth
+const loginBtn = document.getElementById("loginBtn");
+const registerBtn = document.getElementById("registerBtn");
+const logoutBtn = document.getElementById("logoutBtn");
+
+loginBtn.onclick = () => window.location.href = "login.html";
+registerBtn.onclick = () => window.location.href = "register.html";
+
+onAuthStateChanged(auth, async user => {
+  if(user){
+    logoutBtn.style.display = "inline-block";
+    registerBtn.style.display = "none";
+    const adminSnap = await getDoc(doc(db,"admins",user.uid));
+    if(adminSnap.exists() && adminSnap.data().role==="admin"){
+      loginBtn.textContent="Gestion des livres";
+      loginBtn.onclick = () => window.location.href = "admin.html";
+    } else {
+      loginBtn.textContent="Connecté";
+      loginBtn.disabled=true;
+    }
+  } else {
+    loginBtn.textContent="Se connecter";
+    loginBtn.disabled=false;
+    logoutBtn.style.display="none";
+    registerBtn.style.display="inline-block";
+  }
+});
+
+logoutBtn.onclick = async()=> {
+  await signOut(auth);
+  loginBtn.textContent="Se connecter";
+  loginBtn.disabled=false;
+  logoutBtn.style.display="none";
+  registerBtn.style.display="inline-block";
+};
+
+// Data
+let allBooks = [];
+let allTags = [];
+let activeTags = new Set();
+let searchTerm = "";
+let yearMin = null;
+let yearMax = null;
+let currentPage = 1;
+let perPage = parseInt(document.getElementById("perPageSelect").value);
+
+// Load books
+async function loadBooks() {
+  const snapshot = await getDocs(collection(db,"books"));
+  allBooks = snapshot.docs.map(d=>({id:d.id, ...d.data()}));
+  renderBooks();
+}
+
+// Load tags
+async function loadTags() {
+  const tagsBar = document.getElementById("tags-bar");
+  tagsBar.innerHTML = "";
+  const snapshot = await getDocs(collection(db,"tags"));
+  allTags = snapshot.docs.map(d=>({id:d.id, ...d.data()}));
+  allTags.forEach(tag=>{
+    const pill = document.createElement("div");
+    pill.className="tag-pill";
+    pill.textContent=`#${tag.name}`;
+    pill.style.background = tag.color || "#666";
+    pill.onclick = () => {
+      if(activeTags.has(tag.id)){
+        activeTags.delete(tag.id);
+        pill.classList.remove("tag-selected");
+      } else {
+        activeTags.add(tag.id);
+        pill.classList.add("tag-selected");
+      }
+      currentPage=1;
+      renderBooks();
+    };
+    tagsBar.appendChild(pill);
+  });
+}
+
+// Pagination & render
+function renderBooks() {
+  const listDiv = document.getElementById("liste");
+  listDiv.innerHTML = "";
+
+  let filtered = allBooks.filter(b=>{
+    let keep=true;
+    if(searchTerm.trim() && !(b.titre?.toLowerCase().includes(searchTerm) || b.auteur?.toLowerCase().includes(searchTerm))){
+      keep=false;
+    }
+    if(activeTags.size>0 && (!b.tags || ![...activeTags].every(t=>b.tags.includes(t)))) keep=false;
+    const anneeNum = parseInt(b.annee);
+    if(!isNaN(anneeNum)){
+      if(yearMin!==null && anneeNum<yearMin) keep=false;
+      if(yearMax!==null && anneeNum>yearMax) keep=false;
+    }
+    return keep;
+  });
+
+  // Tri chronologique
+  filtered.sort((a,b)=>{
+    const aYear = parseInt(a.annee) || 0;
+    const bYear = parseInt(b.annee) || 0;
+    return aYear - bYear;
+  });
+
+  document.getElementById("resultCount").textContent = filtered.length;
+  if(filtered.length===0){ listDiv.innerHTML="<p>Aucun livre trouvé.</p>"; return; }
+
+  const start = (currentPage-1)*perPage;
+  const end = start+perPage;
+  const pagedBooks = filtered.slice(start,end);
+
+  pagedBooks.forEach(b=>{
+    const firstPhoto = (b.photos && b.photos.length>0)?b.photos[0]:"";
+    const anneeText = b.annee ? ` (${b.annee})` : "";
+    const card = document.createElement("div");
+    card.className="book-card";
+    card.innerHTML=`
+      ${firstPhoto? `<img src="${firstPhoto}" alt="Couverture">`:""}
+      <h3>${b.titre??"Sans titre"}</h3>
+      <p>${b.auteur??"?"}${anneeText}</p>
+      <a href="book.html?id=${b.id}">Voir détails →</a>
+    `;
+    listDiv.appendChild(card);
+  });
+
+  // Pagination boutons
+  const totalPages = Math.ceil(filtered.length/perPage);
+  let paginationDiv = document.getElementById("pagination");
+  if(!paginationDiv){
+    paginationDiv = document.createElement("div");
+    paginationDiv.id="pagination";
+    listDiv.after(paginationDiv);
+  }
+  paginationDiv.innerHTML = "";
+  paginationDiv.style.display="flex";
+  paginationDiv.style.justifyContent="center";
+  paginationDiv.style.gap="5px";
+  paginationDiv.style.margin="20px 0";
+
+  for(let i=1;i<=totalPages;i++){
+    const btn = document.createElement("button");
+    btn.textContent=i;
+    btn.disabled = (i===currentPage);
+    btn.onclick = ()=>{ currentPage=i; renderBooks(); };
+    paginationDiv.appendChild(btn);
+  }
+}
+
+// Event search
+document.getElementById("search-btn").onclick = () => {
+  searchTerm = document.getElementById("search-input").value.toLowerCase();
+  const minVal = document.getElementById("yearMin").value;
+  const maxVal = document.getElementById("yearMax").value;
+  yearMin = minVal ? parseInt(minVal) : null;
+  yearMax = maxVal ? parseInt(maxVal) : null;
+  currentPage = 1;
+  renderBooks();
+};
+
+// Per page select
+document.getElementById("perPageSelect").onchange = (e) => {
+  perPage = parseInt(e.target.value);
+  currentPage = 1;
+  renderBooks();
+};
+
+// Reset button
+document.getElementById("resetBtn").onclick = () => {
+  searchTerm = "";
+  yearMin = null;
+  yearMax = null;
+  activeTags.clear();
+  document.getElementById("search-input").value = "";
+  document.getElementById("yearMin").value = "";
+  document.getElementById("yearMax").value = "";
+  document.querySelectorAll(".tag-pill").forEach(p=>p.classList.remove("tag-selected"));
+  currentPage = 1;
+  renderBooks();
+};
+
+// Initial load
+window.onload = async() => {
+  await loadBooks();
+  await loadTags();
+};
+</script>
+</body>
+</html>

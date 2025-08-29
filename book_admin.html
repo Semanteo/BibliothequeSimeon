@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Modifier un livre</title>
+<style>
+body { font-family:sans-serif; max-width:900px; margin:auto; padding:20px; background:#f5f5f5; }
+h1 { text-align:center; color:#007bff; }
+label { display:block; margin-top:10px; font-weight:bold; }
+input, textarea, select, button { width:100%; margin-top:5px; padding:8px; border-radius:5px; border:1px solid #ccc; }
+button { background:#007bff; color:white; border:none; cursor:pointer; margin-top:15px; }
+button:hover { background:#0056b3; }
+
+#tagsContainer { display:flex; flex-wrap:wrap; gap:10px; margin-top:5px; }
+.tag-pill { padding:5px 12px; border-radius:20px; cursor:pointer; color:black; font-size:0.9em; user-select:none; }
+.tag-selected { border:2px solid black; }
+
+#etatSliders { display:flex; flex-direction:column; gap:10px; margin-top:5px; }
+#etatSliders input[type=range] { width:100%; }
+
+#sliderContainer { position:relative; width:100%; max-width:800px; margin:15px 0; }
+#sliderContainer img { width:100%; height:400px; object-fit:contain; border-radius:5px; background:#eee; }
+.slider-btn { position:absolute; top:50%; transform:translateY(-50%); background:rgba(0,0,0,0.5); color:white; border:none; font-size:1.5em; width:40px; height:40px; line-height:40px; border-radius:50%; cursor:pointer; text-align:center; }
+#prevBtn { left:10px; }
+#nextBtn { right:10px; }
+
+#thumbs { display:flex; gap:10px; margin-top:5px; flex-wrap:wrap; }
+.thumb-wrapper { position:relative; display:flex; flex-direction:column; align-items:center; }
+#thumbs img { width:80px; height:80px; object-fit:contain; border-radius:5px; cursor:pointer; border:2px solid transparent; }
+#thumbs img.active { border-color:#007bff; }
+
+.delete-btn { position:absolute; top:0; right:0; background:red; color:white; border:none; border-radius:50%; width:20px; height:20px; cursor:pointer; font-size:14px; line-height:18px; padding:0; }
+
+.order-btns { display:flex; gap:2px; margin-top:2px; }
+.order-btns button { padding:2px 5px; font-size:12px; width:35px; height:20px; background:#007bff; color:white; border:none; border-radius:3px; cursor:pointer; }
+.order-btns button:hover { background:#0056b3; }
+</style>
+</head>
+<body>
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+  <h1>Modifier le livre</h1>
+  <button id="homeBtn" style="width:auto; padding:8px 15px; border:none; border-radius:5px; background:#007bff; color:white; cursor:pointer;">Retour à la gestion</button>
+</div>
+
+<label>Titre</label><input type="text" id="titre">
+<label>Auteur</label><input type="text" id="auteur">
+<label>Année</label><input type="number" id="annee">
+<label>Langue</label><input type="text" id="langue">
+
+<label>État du livre</label>
+<div id="etatSliders">
+  <label>Reliure: <span id="reliureVal">5</span></label>
+  <input type="range" min="1" max="10" value="5" id="reliureSlider">
+  <label>Couverture: <span id="couvertureVal">5</span></label>
+  <input type="range" min="1" max="10" value="5" id="couvertureSlider">
+  <label>Intérieur: <span id="interieurVal">5</span></label>
+  <input type="range" min="1" max="10" value="5" id="interieurSlider">
+</div>
+
+<label>Tags</label>
+<div id="tagsContainer"></div>
+
+<label>Photos</label>
+<div id="sliderContainer">
+  <button id="prevBtn" class="slider-btn">&#8592;</button>
+  <img id="sliderImage" src="" alt="photo">
+  <button id="nextBtn" class="slider-btn">&#8594;</button>
+</div>
+<div id="thumbs"></div>
+<input type="file" id="photosInput" multiple>
+
+<label>Remarques</label>
+<textarea id="remarques"></textarea>
+
+<button id="submitBtn">Enregistrer les modifications</button>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-firestore.js";
+import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-storage.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-auth.js";
+
+const firebaseConfig = { apiKey:"AIzaSyDZkoHV16YJzxBCGPJm5Ke8yNLCbLKsTXw", authDomain:"livres-a48d2.firebaseapp.com", projectId:"livres-a48d2", storageBucket:"livres-a48d2.firebasestorage.app", messagingSenderId:"444992460", appId:"1:444992460:web:e7e507c90373118148ab69", measurementId:"G-YKS4WR6L89" };
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const storage = getStorage(app);
+const auth = getAuth();
+
+const params = new URLSearchParams(window.location.search);
+const bookId = params.get("id");
+
+const tagsContainer = document.getElementById("tagsContainer");
+const sliderImage = document.getElementById("sliderImage");
+const thumbsContainer = document.getElementById("thumbs");
+let photos = [];
+let currentIndex = 0;
+
+const reliureSlider = document.getElementById("reliureSlider");
+const couvertureSlider = document.getElementById("couvertureSlider");
+const interieurSlider = document.getElementById("interieurSlider");
+const reliureVal = document.getElementById("reliureVal");
+const couvertureVal = document.getElementById("couvertureVal");
+const interieurVal = document.getElementById("interieurVal");
+
+reliureSlider.oninput = ()=> reliureVal.textContent = reliureSlider.value;
+couvertureSlider.oninput = ()=> couvertureVal.textContent = couvertureSlider.value;
+interieurSlider.oninput = ()=> interieurVal.textContent = interieurSlider.value;
+
+onAuthStateChanged(auth, async user=>{
+  if(!user) { window.location.href="index.html"; return; }
+  const adminDoc = await getDoc(doc(db,"admins",user.uid));
+  if(!adminDoc.exists() || adminDoc.data().role!=="admin"){ window.location.href="index.html"; return; }
+  await loadBook();
+  await loadTags();
+});
+
+document.getElementById("homeBtn").onclick = ()=> window.location.href="admin.html";
+
+async function loadBook(){
+  const docSnap = await getDoc(doc(db,"books",bookId));
+  if(!docSnap.exists()){ alert("Livre non trouvé"); return; }
+  const b = docSnap.data();
+  document.getElementById("titre").value=b.titre??"";
+  document.getElementById("auteur").value=b.auteur??"";
+  document.getElementById("annee").value=b.annee??"";
+  document.getElementById("langue").value=b.langue??"";
+  document.getElementById("remarques").value=b.remarques??"";
+  photos = b.photos ?? [];
+  reliureSlider.value=b.etat?.reliure??5;
+  couvertureSlider.value=b.etat?.couverture??5;
+  interieurSlider.value=b.etat?.interieur??5;
+  reliureVal.textContent=reliureSlider.value;
+  couvertureVal.textContent=couvertureSlider.value;
+  interieurVal.textContent=interieurSlider.value;
+  updateSlider();
+}
+
+async function loadTags(){
+  const snapshot = await getDocs(collection(db,"tags"));
+  tagsContainer.innerHTML="";
+  const bookSnap = await getDoc(doc(db,"books",bookId));
+  const selectedTags = bookSnap.data()?.tags ?? [];
+  snapshot.forEach(docSnap=>{
+    const tagData = docSnap.data();
+    const pill = document.createElement("div");
+    pill.className="tag-pill";
+    pill.textContent = `#${tagData.name}`;
+    pill.style.background = tagData.color || "#666";
+    if(selectedTags.includes(docSnap.id)) pill.classList.add("tag-selected");
+    pill.onclick = ()=> pill.classList.toggle("tag-selected");
+    pill.dataset.id = docSnap.id;
+    tagsContainer.appendChild(pill);
+  });
+}
+
+function updateSlider(){
+  if(photos.length===0){ sliderImage.src=""; thumbsContainer.innerHTML=""; return; }
+  if(currentIndex<0) currentIndex=0;
+  if(currentIndex>=photos.length) currentIndex=photos.length-1;
+  sliderImage.src = photos[currentIndex];
+  thumbsContainer.innerHTML="";
+  photos.forEach((url,i)=>{
+    const wrapper = document.createElement("div"); wrapper.className="thumb-wrapper";
+    const img = document.createElement("img"); img.src=url;
+    if(i===currentIndex) img.classList.add("active");
+    img.onclick = ()=> { currentIndex=i; updateSlider(); };
+    wrapper.appendChild(img);
+
+    const delBtn = document.createElement("button"); delBtn.textContent="×"; delBtn.className="delete-btn";
+    delBtn.onclick = async ()=>{
+      const removed = photos.splice(i,1);
+      if(removed[0].includes("firebasestorage.googleapis.com")){
+        const path = decodeURIComponent(removed[0].split("/o/")[1].split("?")[0]);
+        const storageRef = ref(storage,path);
+        try{ await deleteObject(storageRef); } catch(e){ console.log(e); }
+      }
+      if(currentIndex>=photos.length) currentIndex=photos.length-1;
+      updateSlider();
+    };
+    wrapper.appendChild(delBtn);
+
+    const orderDiv = document.createElement("div"); orderDiv.className="order-btns";
+    const upBtn = document.createElement("button"); upBtn.textContent="↑";
+    const downBtn = document.createElement("button"); downBtn.textContent="↓";
+    upBtn.onclick = ()=> { if(i===0) return; [photos[i-1],photos[i]]=[photos[i],photos[i-1]]; currentIndex=i-1; updateSlider(); };
+    downBtn.onclick = ()=> { if(i===photos.length-1) return; [photos[i+1],photos[i]]=[photos[i],photos[i+1]]; currentIndex=i+1; updateSlider(); };
+    orderDiv.appendChild(upBtn); orderDiv.appendChild(downBtn);
+    wrapper.appendChild(orderDiv);
+
+    thumbsContainer.appendChild(wrapper);
+  });
+}
+
+document.getElementById("prevBtn").onclick = ()=> { if(photos.length===0) return; currentIndex=(currentIndex-1+photos.length)%photos.length; updateSlider(); };
+document.getElementById("nextBtn").onclick = ()=> { if(photos.length===0) return; currentIndex=(currentIndex+1)%photos.length; updateSlider(); };
+
+document.getElementById("photosInput").onchange=async(e)=>{
+  const files = e.target.files;
+  const urls = [];
+  for(const file of files){
+    const storageRef = ref(storage, `books/${Date.now()}_${file.name}`);
+    await uploadBytes(storageRef,file);
+    urls.push(await getDownloadURL(storageRef));
+  }
+  photos.push(...urls);
+  currentIndex = photos.length-urls.length;
+  updateSlider();
+};
+
+document.getElementById("submitBtn").onclick = async ()=>{
+  const selectedTags = Array.from(tagsContainer.querySelectorAll(".tag-selected")).map(p=>p.dataset.id);
+  const data = {
+    titre: document.getElementById("titre").value.trim(),
+    auteur: document.getElementById("auteur").value.trim(),
+    annee: document.getElementById("annee").value.trim(),
+    langue: document.getElementById("langue").value.trim(),
+    tags: selectedTags,
+    remarques: document.getElementById("remarques").value.trim(),
+    photos,
+    etat:{
+      reliure: parseInt(reliureSlider.value),
+      couverture: parseInt(couvertureSlider.value),
+      interieur: parseInt(interieurSlider.value)
+    }
+  };
+  await setDoc(doc(db,"books",bookId),data,{merge:true});
+  alert("Modifications enregistrées !");
+  window.location.href="admin.html";
+};
+
+window.addEventListener("DOMContentLoaded", updateSlider);
+</script>
+</body>
+</html>
