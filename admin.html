@@ -24,8 +24,8 @@ h1 { text-align:center; color:#007bff; }
 .modifyBtn:hover { background:#0056b3; }
 .deleteBtn { background:#dc3545; color:white; border:none; border-radius:5px; padding:6px 10px; margin-top:5px; cursor:pointer; }
 .deleteBtn:hover { background:#a71d2a; }
-#addNew, #tagsAdmin { background:#28a745; color:white; padding:10px 15px; margin-bottom:20px; display:inline-block; border-radius:5px; text-decoration:none; margin-right:10px; }
-#addNew:hover, #tagsAdmin:hover { background:#1e7e34; }
+#addNew, #tagsAdmin, #statsAdmin { background:#28a745; color:white; padding:10px 15px; margin-bottom:20px; display:inline-block; border-radius:5px; text-decoration:none; margin-right:10px; }
+#addNew:hover, #tagsAdmin:hover, #statsAdmin:hover { background:#1e7e34; }
 </style>
 </head>
 <body>
@@ -35,6 +35,7 @@ h1 { text-align:center; color:#007bff; }
   </div>
 <a href="add.html" id="addNew">➕ Ajouter un nouveau livre</a>
 <a href="tags_admin.html" id="tagsAdmin">🔧 Gérer les tags</a>
+<a href="stats_admin.html" id="statsAdmin">📊 Statistiques</a>
 
 <div id="search-bar">
   <div>
@@ -77,11 +78,23 @@ let searchTerm = "";
 let yearMin = null;
 let yearMax = null;
 
-async function isAdmin(uid){
-  if(!uid) return false;
-  const snap = await getDoc(doc(db,"admins",uid));
-  return snap.exists();
-}
+// Vérifier si admin
+onAuthStateChanged(auth, async (user) => {
+  if (!user) {
+    // pas connecté → retour accueil
+    window.location.href = "index.html";
+    return;
+  }
+
+  const adminDoc = await getDoc(doc(db, "admins", user.uid));
+  if (!adminDoc.exists() || adminDoc.data().role !== "admin") {
+    // pas admin → retour accueil
+    window.location.href = "index.html";
+  } else {
+    console.log("✅ Accès admin confirmé");
+    // ici vous pouvez charger vos fonctions admin (par ex: loadBooks, loadTags…)
+  }
+});
 
 async function deletePhotoFromUrl(url){
   try{
@@ -149,7 +162,7 @@ function renderBooks(){
     const bYear = parseInt(b.annee) || 0;
     return aYear - bYear;
   });
-  
+
   if(filtered.length===0){
     container.innerHTML="<p>Aucun livre trouvé.</p>";
     return;

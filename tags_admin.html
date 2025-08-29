@@ -45,7 +45,7 @@ h1 { text-align:center; color:#007bff; }
 
 <div style="display:flex; justify-content:space-between; align-items:center;">
   <h1>Gestion des Tags</h1>
-  <button id="homeBtn">Accueil</button>
+  <button id="homeBtn">Retour Gestion</button>
 </div>
 
 <div id="tagsContainer"></div>
@@ -94,7 +94,7 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 // Bouton accueil
-document.getElementById("homeBtn").onclick = ()=>{ window.location.href="index.html"; };
+document.getElementById("homeBtn").onclick = ()=>{ window.location.href="admin.html"; };
 
 // Fonction couleur aléatoire
 function randomLightColor() {
