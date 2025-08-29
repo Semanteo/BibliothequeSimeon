@@ -24,8 +24,8 @@ h1 { text-align:center; color:#007bff; }
 .modifyBtn:hover { background:#0056b3; }
 .deleteBtn { background:#dc3545; color:white; border:none; border-radius:5px; padding:6px 10px; margin-top:5px; cursor:pointer; }
 .deleteBtn:hover { background:#a71d2a; }
-#addNew, #tagsAdmin, #statsAdmin { background:#28a745; color:white; padding:10px 15px; margin-bottom:20px; display:inline-block; border-radius:5px; text-decoration:none; margin-right:10px; }
-#addNew:hover, #tagsAdmin:hover, #statsAdmin:hover { background:#1e7e34; }
+#addNew, #tagsAdmin, #statsAdmin, #downloadBtn { background:#28a745; color:white; padding:10px 15px; margin-bottom:20px; display:inline-block; border-radius:5px; text-decoration:none; margin-right:10px; }
+#addNew:hover, #tagsAdmin:hover, #statsAdmin:hover, #downloadBtn:hover { background:#1e7e34; }
 </style>
 </head>
 <body>
@@ -36,6 +36,7 @@ h1 { text-align:center; color:#007bff; }
 <a href="add.html" id="addNew">➕ Ajouter un nouveau livre</a>
 <a href="tags_admin.html" id="tagsAdmin">🔧 Gérer les tags</a>
 <a href="stats_admin.html" id="statsAdmin">📊 Statistiques</a>
+<button id="downloadBtn" style="cursor:pointer;">📥 Télécharger</button>
 
 <div id="search-bar">
   <div>
@@ -210,6 +211,32 @@ document.getElementById("search-btn").onclick = ()=>{
   yearMin = minVal ? parseInt(minVal) : null;
   yearMax = maxVal ? parseInt(maxVal) : null;
   renderBooks();
+};
+
+// Fonction pour télécharger le fichier
+document.getElementById("downloadBtn").onclick = async () => {
+    try {
+        const booksSnap = await getDocs(collection(db,"books"));
+        const lines = booksSnap.docs.map(doc => {
+            const b = doc.data();
+            const etat = b.etat 
+                ? `Reliure:${b.etat.reliure} Couverture:${b.etat.couverture} Intérieur:${b.etat.interieur}`
+                : "Inconnu";
+            return `${b.titre || "Inconnu"} - ${b.auteur || "Inconnu"} - ${b.annee || "Inconnue"} - ${etat}`;
+        });
+        const blob = new Blob([lines.join("\n")], {type:"text/plain"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "livres.txt";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    } catch(err) {
+        alert("Erreur lors de la récupération des livres : " + err.message);
+        console.error(err);
+    }
 };
 
 onAuthStateChanged(auth, async user=>{

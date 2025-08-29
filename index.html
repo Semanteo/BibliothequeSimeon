@@ -10,8 +10,8 @@ header span { font-size:1.5em; font-weight:bold; }
 #search-bar { padding:15px; background:white; box-shadow:0 2px 4px rgba(0,0,0,0.1); display:flex; flex-direction:column; gap:10px; }
 #search-bar div { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
 #search-input, #yearMin, #yearMax { padding:10px; font-size:1em; border-radius:5px; border:1px solid #ccc; width:120px; }
-#search-btn, #resetBtn { padding:10px 15px; border:none; border-radius:5px; background:#007bff; color:white; cursor:pointer; }
-#search-btn:hover, #resetBtn:hover { background:#0056b3; }
+#search-btn, #resetBtn, #downloadResultsBtn { padding:10px 15px; border:none; border-radius:5px; background:#007bff; color:white; cursor:pointer; }
+#search-btn:hover, #resetBtn:hover, #downloadResultsBtn:hover { background:#0056b3; }
 #tags-bar { display:flex; flex-wrap:wrap; gap:10px; margin-top:5px; }
 .tag-pill { padding:5px 12px; border-radius:20px; cursor:pointer; color:black; font-size:0.9em; transition: transform 0.2s, border 0.2s; user-select:none; }
 .tag-pill:hover { transform: scale(1.05); }
@@ -75,6 +75,7 @@ header button + button {
     <input type="number" id="yearMax" placeholder="Année max">
     <button id="search-btn">🔍 Rechercher</button>
     <button id="resetBtn">↺ Réinitialiser</button>
+    <button id="downloadResultsBtn">📥 Télécharger les résultats</button>
   </div>
   <div id="tags-bar">Chargement des tags...</div>
 </div>
@@ -237,6 +238,31 @@ function renderBooks() {
       <a href="book.html?id=${b.id}">Voir détails →</a>
     `;
     listDiv.appendChild(card);
+
+        
+    document.getElementById("downloadResultsBtn").onclick = () => {
+      if (!filtered || filtered.length === 0) {
+        alert("Aucun livre à télécharger !");
+        return;
+      }
+
+      const lines = filtered.map(b => {
+        const etat = b.etat 
+          ? `Reliure:${b.etat.reliure} Couverture:${b.etat.couverture} Intérieur:${b.etat.interieur}`
+          : "Inconnu";
+        return `${b.titre || "Inconnu"} - ${b.auteur || "Inconnu"} - ${b.annee || "Inconnue"} - ${etat}`;
+      });
+
+      const blob = new Blob([lines.join("\n")], {type:"text/plain"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "livres_resultats.txt";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    };
   });
 
   // Pagination boutons
