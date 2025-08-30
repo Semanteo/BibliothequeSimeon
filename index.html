@@ -90,6 +90,15 @@ header button + button {
       <option value="50">50</option>
       <option value="100">100</option>
     </select>
+    <label for="sortBy">Trier par :</label>
+    <select id="sortBy" style="padding:5px;">
+    <option selected value="date_asc">Année ↑</option>
+    <option value="date_desc">Année ↓</option>
+    <option value="alpha_asc">Titre A → Z</option>
+    <option value="alpha_desc">Titre Z → A</option>
+    <option value="etat_best">Meilleur état → Pire</option>
+    <option value="etat_worst">Pire état → Meilleur</option>
+  </select>
   </div>
 </div>
 
@@ -114,7 +123,7 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
 
-// Auth
+// ---------------- AUTH ----------------
 const loginBtn = document.getElementById("loginBtn");
 const registerBtn = document.getElementById("registerBtn");
 const logoutBtn = document.getElementById("logoutBtn");
@@ -150,7 +159,7 @@ logoutBtn.onclick = async()=> {
   registerBtn.style.display="inline-block";
 };
 
-// Data
+// ---------------- DATA ----------------
 let allBooks = [];
 let allTags = [];
 let activeTags = new Set();
@@ -160,14 +169,45 @@ let yearMax = null;
 let currentPage = 1;
 let perPage = parseInt(document.getElementById("perPageSelect").value);
 
-// Load books
+// calcul moyenne état
+function avgEtat(b) {
+  if (!b.etat) return 0;
+  const { reliure=0, couverture=0, interieur=0 } = b.etat;
+  return (reliure + couverture + interieur) / 3;
+}
+
+// Tri
+function sortBooks(arr) {
+  const sortBy = document.getElementById("sortBy").value;
+
+  return arr.slice().sort((a, b) => {
+    switch (sortBy) {
+      case "alpha_asc":
+        return (a.titre || "").localeCompare(b.titre || "");
+      case "alpha_desc":
+        return (b.titre || "").localeCompare(a.titre || "");
+      case "date_asc":
+        return (parseInt(a.annee) || 0) - (parseInt(b.annee) || 0);
+      case "date_desc":
+        return (parseInt(b.annee) || 0) - (parseInt(a.annee) || 0);
+      case "etat_best":
+        return avgEtat(b) - avgEtat(a); // meilleur → pire
+      case "etat_worst":
+        return avgEtat(a) - avgEtat(b); // pire → meilleur
+      default:
+        return 0;
+    }
+  });
+}
+
+// Charger livres
 async function loadBooks() {
   const snapshot = await getDocs(collection(db,"books"));
   allBooks = snapshot.docs.map(d=>({id:d.id, ...d.data()}));
   renderBooks();
 }
 
-// Load tags
+// Charger tags
 async function loadTags() {
   const tagsBar = document.getElementById("tags-bar");
   tagsBar.innerHTML = "";
@@ -193,7 +233,7 @@ async function loadTags() {
   });
 }
 
-// Pagination & render
+// ---------------- RENDER ----------------
 function renderBooks() {
   const listDiv = document.getElementById("liste");
   listDiv.innerHTML = "";
@@ -212,16 +252,14 @@ function renderBooks() {
     return keep;
   });
 
-  // Tri chronologique
-  filtered.sort((a,b)=>{
-    const aYear = parseInt(a.annee) || 0;
-    const bYear = parseInt(b.annee) || 0;
-    return aYear - bYear;
-  });
+  // appliquer tri
+  filtered = sortBooks(filtered);
 
+  // compteur
   document.getElementById("resultCount").textContent = filtered.length;
   if(filtered.length===0){ listDiv.innerHTML="<p>Aucun livre trouvé.</p>"; return; }
 
+  // pagination
   const start = (currentPage-1)*perPage;
   const end = start+perPage;
   const pagedBooks = filtered.slice(start,end);
@@ -238,34 +276,32 @@ function renderBooks() {
       <a href="book.html?id=${b.id}">Voir détails →</a>
     `;
     listDiv.appendChild(card);
-
-        
-    document.getElementById("downloadResultsBtn").onclick = () => {
-      if (!filtered || filtered.length === 0) {
-        alert("Aucun livre à télécharger !");
-        return;
-      }
-
-      const lines = filtered.map(b => {
-        const etat = b.etat 
-          ? `Reliure:${b.etat.reliure} Couverture:${b.etat.couverture} Intérieur:${b.etat.interieur}`
-          : "Inconnu";
-        return `${b.titre || "Inconnu"} - ${b.auteur || "Inconnu"} - ${b.annee || "Inconnue"} - ${etat}`;
-      });
-
-      const blob = new Blob([lines.join("\n")], {type:"text/plain"});
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "livres_resultats.txt";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    };
   });
 
-  // Pagination boutons
+  // bouton télécharger
+  document.getElementById("downloadResultsBtn").onclick = () => {
+    if (!filtered || filtered.length === 0) {
+      alert("Aucun livre à télécharger !");
+      return;
+    }
+    const lines = filtered.map(b => {
+      const etat = b.etat 
+        ? `Reliure:${b.etat.reliure} Couverture:${b.etat.couverture} Intérieur:${b.etat.interieur}`
+        : "Inconnu";
+      return `${b.titre || "Inconnu"} - ${b.auteur || "Inconnu"} - ${b.annee || "Inconnue"} - ${etat}`;
+    });
+    const blob = new Blob([lines.join("\n")], {type:"text/plain"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "livres_resultats.txt";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  // pagination boutons
   const totalPages = Math.ceil(filtered.length/perPage);
   let paginationDiv = document.getElementById("pagination");
   if(!paginationDiv){
@@ -274,11 +310,6 @@ function renderBooks() {
     listDiv.after(paginationDiv);
   }
   paginationDiv.innerHTML = "";
-  paginationDiv.style.display="flex";
-  paginationDiv.style.justifyContent="center";
-  paginationDiv.style.gap="5px";
-  paginationDiv.style.margin="20px 0";
-
   for(let i=1;i<=totalPages;i++){
     const btn = document.createElement("button");
     btn.textContent=i;
@@ -288,7 +319,7 @@ function renderBooks() {
   }
 }
 
-// Event search
+// ---------------- EVENTS ----------------
 document.getElementById("search-btn").onclick = () => {
   searchTerm = document.getElementById("search-input").value.toLowerCase();
   const minVal = document.getElementById("yearMin").value;
@@ -299,14 +330,6 @@ document.getElementById("search-btn").onclick = () => {
   renderBooks();
 };
 
-// Per page select
-document.getElementById("perPageSelect").onchange = (e) => {
-  perPage = parseInt(e.target.value);
-  currentPage = 1;
-  renderBooks();
-};
-
-// Reset button
 document.getElementById("resetBtn").onclick = () => {
   searchTerm = "";
   yearMin = null;
@@ -320,7 +343,18 @@ document.getElementById("resetBtn").onclick = () => {
   renderBooks();
 };
 
-// Initial load
+document.getElementById("perPageSelect").onchange = (e) => {
+  perPage = parseInt(e.target.value);
+  currentPage = 1;
+  renderBooks();
+};
+
+document.getElementById("sortBy").onchange = () => {
+  currentPage = 1;
+  renderBooks();
+};
+
+// ---------------- LOAD INIT ----------------
 window.onload = async() => {
   await loadBooks();
   await loadTags();

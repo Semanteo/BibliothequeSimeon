@@ -58,7 +58,7 @@ h1 { text-align:center; color:#007bff; }
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-app.js";
-import { getFirestore, collection, getDocs, doc, setDoc, deleteDoc, getDoc } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-firestore.js";
+import { getFirestore, collection, updateDoc, getDocs, doc, setDoc, deleteDoc, getDoc } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-firestore.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.2.0/firebase-auth.js";
 
 // Config Firebase
@@ -120,15 +120,44 @@ async function loadTags(){
     label.className="tag-pill";
     label.textContent="#"+data.name;
     label.style.backgroundColor = data.color || randomLightColor();
+
+    // bouton éditer
+    const editBtn = document.createElement("button");
+    editBtn.className="edit-btn";
+    editBtn.textContent="✏️";
+    editBtn.style.position="absolute";
+    editBtn.style.top="-5px";
+    editBtn.style.right="20px";
+    editBtn.style.background="orange";
+    editBtn.style.border="none";
+    editBtn.style.borderRadius="50%";
+    editBtn.style.width="18px";
+    editBtn.style.height="18px";
+    editBtn.style.fontSize="12px";
+    editBtn.style.cursor="pointer";
     
+    editBtn.onclick = async ()=>{
+    const newName = prompt("Nouveau nom pour le tag :", data.name);
+    if(newName && newName.trim() && newName !== data.name){
+      // on met simplement à jour le champ "name" dans le même doc
+      await updateDoc(doc(db,"tags",docSnap.id), {
+        name: newName.trim()
+      });
+      loadTags();
+    }
+  };
+
     // bouton supprimer
     const delBtn = document.createElement("button");
     delBtn.className="delete-btn";
     delBtn.textContent="×";
-    delBtn.onclick = async ()=>{
-      await deleteDoc(doc(db,"tags",docSnap.id));
-      loadTags();
+    delBtn.onclick = async ()=> {
+      if (confirm(`Voulez-vous vraiment supprimer le tag "${data.name}" ?`)) {
+        await deleteDoc(doc(db,"tags",docSnap.id));
+        loadTags();
+      }
     };
+    label.appendChild(editBtn);
     label.appendChild(delBtn);
     container.appendChild(label);
   });
