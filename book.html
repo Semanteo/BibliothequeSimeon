@@ -22,6 +22,7 @@ header{background:#007bff;color:white;padding:20px;text-align:center;font-size:1
 .thumbnails img.active{border-color:#007bff;}
 button.back-btn{display:inline-block;margin-top:15px;color:#007bff;text-decoration:none;font-weight:bold;padding:8px 12px;border:1px solid #007bff;border-radius:5px;background:white;cursor:pointer;}
 button.back-btn:hover{background:#e0e0e0;}
+#remarques{white-space:pre-line;}
 
 /* Barres état du livre */
 .state-container{margin:10px 0;}
@@ -112,7 +113,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       <p><b>Langue:</b> ${b.langue??"?"}</p>
       <p><b>Tags:</b></p>
       <div id="tagPills">${tagHTML}</div>
-      <p><b>Remarques:</b> ${b.remarques??""}</p>
+      <p id="remarques"><b>Remarques:</b> ${b.remarques??""}</p>
       ${stateBarHTML("Reliure", b.etat?.reliure??5)}
       ${stateBarHTML("Couverture", b.etat?.couverture??5)}
       ${stateBarHTML("Intérieur", b.etat?.interieur??5)}

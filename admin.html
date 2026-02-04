@@ -158,10 +158,10 @@ function renderBooks(){
   });
 
    // Tri chronologique : du plus ancien au plus récent
-  filtered.sort((a,b)=>{
-    const aYear = parseInt(a.annee) || 0;
-    const bYear = parseInt(b.annee) || 0;
-    return aYear - bYear;
+  filtered.sort((a, b) => { 
+    const aSeconds = a.createdAt?.seconds || 0;
+    const bSeconds = b.createdAt?.seconds || 0;
+    return bSeconds - aSeconds; // Inverser b et a pour avoir le plus récent en haut
   });
 
   if(filtered.length===0){

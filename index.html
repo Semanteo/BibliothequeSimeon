@@ -96,6 +96,8 @@ header button + button {
     <option value="date_desc">Année ↓</option>
     <option value="alpha_asc">Titre A → Z</option>
     <option value="alpha_desc">Titre Z → A</option>
+    <option value="ajout_asc">Date d'ajout ↑</option>
+    <option value="ajout_desc">Date d'ajout ↓</option>
     <option value="etat_best">Meilleur état → Pire</option>
     <option value="etat_worst">Pire état → Meilleur</option>
   </select>
@@ -182,6 +184,10 @@ function sortBooks(arr) {
 
   return arr.slice().sort((a, b) => {
     switch (sortBy) {
+      case "ajout_asc":
+        return (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0);
+      case "ajout_desc":
+        return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
       case "alpha_asc":
         return (a.titre || "").localeCompare(b.titre || "");
       case "alpha_desc":
@@ -240,7 +246,7 @@ function renderBooks() {
 
   let filtered = allBooks.filter(b=>{
     let keep=true;
-    if(searchTerm.trim() && !(b.titre?.toLowerCase().includes(searchTerm) || b.auteur?.toLowerCase().includes(searchTerm))){
+    if(searchTerm.trim() && !(b.titre?.toLowerCase().includes(searchTerm) || b.auteur?.toLowerCase().includes(searchTerm) || b.remarques?.toLowerCase().includes(searchTerm))){
       keep=false;
     }
     if(activeTags.size>0 && (!b.tags || ![...activeTags].every(t=>b.tags.includes(t)))) keep=false;
@@ -265,6 +271,7 @@ function renderBooks() {
   const pagedBooks = filtered.slice(start,end);
 
   pagedBooks.forEach(b=>{
+    console.log(b)
     const firstPhoto = (b.photos && b.photos.length>0)?b.photos[0]:"";
     const anneeText = b.annee ? ` (${b.annee})` : "";
     const card = document.createElement("div");
@@ -288,7 +295,7 @@ function renderBooks() {
       const etat = b.etat 
         ? `Reliure:${b.etat.reliure} Couverture:${b.etat.couverture} Intérieur:${b.etat.interieur}`
         : "Inconnu";
-      return `${b.titre || "Inconnu"} - ${b.auteur || "Inconnu"} - ${b.annee || "Inconnue"} - ${etat}`;
+      return `${b.titre || "Inconnu"} - ${b.auteur || "Inconnu"} - ${b.annee || "Inconnue"} - ${etat} - (https://semanteo.is-a.dev/BibliothequeSimeon/book.html?id=${b.id})`;
     });
     const blob = new Blob([lines.join("\n")], {type:"text/plain"});
     const url = URL.createObjectURL(blob);

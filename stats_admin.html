@@ -5,6 +5,7 @@
 <title>Statistiques Admin</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
+/* CONSERVATION STRICTE DE TON CSS */
 body { font-family:sans-serif; max-width:1200px; margin:auto; padding:20px; background:#f5f5f5; }
 h1 { text-align:center; color:#007bff; margin-bottom:40px; }
 .stats-section { display:flex; flex-wrap:wrap; gap:20px; justify-content:space-between; }
@@ -14,6 +15,11 @@ table { width:100%; border-collapse:collapse; margin-top:10px; }
 table, th, td { border:1px solid #ccc; }
 th, td { padding:8px; text-align:left; }
 #homeBtn { padding:8px 15px; border:none; border-radius:5px; background:#007bff; color:white; cursor:pointer; float:right; }
+
+/* AJOUTS POUR FONCTIONNEMENT */
+.canvas-wrapper { position: relative; height: 300px; width: 100%; }
+.filter-bar { background: white; padding: 15px; border-radius: 10px; margin-bottom: 20px; display: flex; gap: 20px; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,0.1); flex-wrap: wrap; }
+.filter-bar label { font-size: 0.9em; cursor: pointer; display: flex; align-items: center; gap: 5px; }
 </style>
 </head>
 <body>
@@ -22,33 +28,39 @@ th, td { padding:8px; text-align:left; }
   <button id="homeBtn">Retour Gestion</button>
 </div>
 
+<div class="filter-bar">
+    <label><input type="checkbox" id="exclureInconnuAuteur" checked> Exclure "Inconnu" (Auteurs)</label>
+    <label><input type="checkbox" id="exclureInconnuAnnee" checked> Exclure "Inconnu" (Années)</label>
+    <label><input type="checkbox" id="modeDecennie" checked> Grouper par décennies</label>
+</div>
+
 <div class="stats-section">
   <div class="chart-container">
-    <h2>Livres par année (Histogramme)</h2>
-    <canvas id="booksByYearChart"></canvas>
+    <h2 id="yearTitle">Livres par période</h2>
+    <div class="canvas-wrapper"><canvas id="yearChart"></canvas></div>
   </div>
-  <div class="chart-container">
-    <h2>Livres par année (Courbe)</h2>
-    <canvas id="booksByYearLineChart"></canvas>
-  </div>
+  
   <div class="chart-container">
     <h2>Livres par langue</h2>
-    <canvas id="booksByLangChart"></canvas>
+    <div class="canvas-wrapper"><canvas id="langChart"></canvas></div>
   </div>
-    <div class="chart-container">
+
+  <div class="chart-container">
+    <h2>Qualité physique moyenne (0-10)</h2>
+    <div class="canvas-wrapper"><canvas id="qualityChart"></canvas></div>
+  </div>
+
+  <div class="chart-container">
     <h2>Top auteurs</h2>
     <table id="topAuthorsTable">
       <thead><tr><th>Auteur</th><th>Nombre de livres</th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
+
   <div class="chart-container">
-    <h2>Top tags utilisés (Histogramme)</h2>
-    <canvas id="tagsChart"></canvas>
-  </div>
-  <div class="chart-container">
-    <h2>Top tags utilisés (Courbe)</h2>
-    <canvas id="tagsCurveChart"></canvas>
+    <h2>Top tags utilisés</h2>
+    <div class="canvas-wrapper"><canvas id="tagsChart"></canvas></div>
   </div>
 </div>
 
@@ -63,94 +75,108 @@ const firebaseConfig = {
   projectId:"livres-a48d2",
   storageBucket:"livres-a48d2.firebasestorage.app",
   messagingSenderId:"444992460",
-  appId:"1:444992460:web:e7e507c90373118148ab69",
-  measurementId:"G-YKS4WR6L89"
+  appId:"1:444992460:web:e7e507c90373118148ab69"
 };
-document.getElementById("homeBtn").onclick = ()=>{ window.location.href="admin.html"; };
+
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth();
-// Vérifier si admin
-onAuthStateChanged(auth, async (user) => {
-  if (!user) {
-    // pas connecté → retour accueil
-    window.location.href = "index.html";
-    return;
-  }
+let allBooks = [];
+let allTagsMap = {};
+let charts = {};
 
-  const adminDoc = await getDoc(doc(db, "admins", user.uid));
-  if (!adminDoc.exists() || adminDoc.data().role !== "admin") {
-    // pas admin → retour accueil
-    window.location.href = "index.html";
-  } else {
-    console.log("✅ Accès admin confirmé");
-    // ici vous pouvez charger vos fonctions admin (par ex: loadBooks, loadTags…)
-  }
+document.getElementById("homeBtn").onclick = ()=>{ window.location.href="admin.html"; };
+
+onAuthStateChanged(auth, async (user) => {
+  if (!user) { window.location.href = "index.html"; return; }
+  await init();
 });
 
-
-async function loadStats(){
-  const booksSnap = await getDocs(collection(db,"books"));
-  const books = booksSnap.docs.map(d => d.data());
-
-  // Livres par année
-  const yearCounts = {};
-  books.forEach(b => { const year = b.annee || "Inconnu"; yearCounts[year]=(yearCounts[year]||0)+1; });
-  const years = Object.keys(yearCounts).sort((a,b)=>a-b);
-  const countsByYear = years.map(y=>yearCounts[y]);
-
-  new Chart(document.getElementById("booksByYearChart"), {
-    type:'bar',
-    data:{ labels:years, datasets:[{label:'Nb de livres', data:countsByYear, backgroundColor:'#007bff'}] },
-    options:{ responsive:true, plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}} }
-  });
-
-  new Chart(document.getElementById("booksByYearLineChart"), {
-    type:'line',
-    data:{ labels:years, datasets:[{label:'Nb de livres', data:countsByYear, borderColor:'#007bff', fill:false, tension:0.3}] },
-    options:{ responsive:true, plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}} }
-  });
-
-  // Langues
-  const langCounts = {};
-  books.forEach(b => { const lang = b.langue || "Inconnue"; langCounts[lang]=(langCounts[lang]||0)+1; });
-  new Chart(document.getElementById("booksByLangChart"), {
-    type:'doughnut',
-    data:{ labels:Object.keys(langCounts), datasets:[{ data:Object.values(langCounts), backgroundColor:Object.keys(langCounts).map(()=>`hsl(${Math.random()*360},70%,70%)`) }] },
-    options:{ responsive:true }
-  });
-
-  // Tags
-  const tagCounts = {};
-  books.forEach(b => { if(b.tags) b.tags.forEach(t=>tagCounts[t]=(tagCounts[t]||0)+1); });
-  const tagsSnap = await getDocs(collection(db,"tags"));
-  const tagMap = {};
-  tagsSnap.forEach(doc=>tagMap[doc.id]=doc.data().name);
-  const topTags = Object.entries(tagCounts).sort((a,b)=>b[1]-a[1]).slice(0,10);
-  const tagLabels = topTags.map(e => tagMap[e[0]] || e[0]);
-  const tagValues = topTags.map(e => e[1]);
-
-  new Chart(document.getElementById("tagsChart"), {
-    type:'bar',
-    data:{ labels:tagLabels, datasets:[{ label:'Nb de livres', data:tagValues, backgroundColor:'#28a745' }] },
-    options:{ indexAxis:'y', responsive:true, plugins:{legend:{display:false}}, scales:{x:{beginAtZero:true}} }
-  });
-
-  new Chart(document.getElementById("tagsCurveChart"), {
-    type:'line',
-    data:{ labels:tagLabels, datasets:[{ label:'Nb de livres', data:tagValues, borderColor:'#28a745', fill:false, tension:0.3 }] },
-    options:{ responsive:true, plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}} }
-  });
-
-  // Top auteurs
-  const authorCounts = {};
-  books.forEach(b => { const a=b.auteur||"Inconnu"; authorCounts[a]=(authorCounts[a]||0)+1; });
-  const topAuthors = Object.entries(authorCounts).sort((a,b)=>b[1]-a[1]).slice(0,10);
-  const tbody = document.getElementById("topAuthorsTable").querySelector("tbody");
-  tbody.innerHTML="";
-  topAuthors.forEach(a=>{ const tr=document.createElement("tr"); tr.innerHTML=`<td>${a[0]}</td><td>${a[1]}</td>`; tbody.appendChild(tr); });
+async function init() {
+    const tagsSnap = await getDocs(collection(db, "tags"));
+    tagsSnap.forEach(d => allTagsMap[d.id] = d.data().name);
+    const booksSnap = await getDocs(collection(db, "books"));
+    allBooks = booksSnap.docs.map(d => d.data());
+    renderStats();
 }
-loadStats();
+
+document.querySelectorAll('input').forEach(i => i.onchange = renderStats);
+
+function renderStats() {
+    const filterAut = document.getElementById("exclureInconnuAuteur").checked;
+    const filterAnn = document.getElementById("exclureInconnuAnnee").checked;
+    const isDecadeMode = document.getElementById("modeDecennie").checked;
+
+    // 1. Graphe des Années / Décennies
+    const yearCounts = {};
+    allBooks.forEach(b => {
+        let y = parseInt(b.annee);
+        if(!isNaN(y)) { 
+            let key = isDecadeMode ? (Math.floor(y/10)*10) : y;
+            yearCounts[key] = (yearCounts[key]||0)+1; 
+        } else if (!filterAnn) {
+            yearCounts["Inconnu"] = (yearCounts["Inconnu"]||0)+1;
+        }
+    });
+    const sortedKeys = Object.keys(yearCounts).sort((a,b) => (a === "Inconnu" ? 1 : b === "Inconnu" ? -1 : a - b));
+    const labels = sortedKeys.map(k => (k === "Inconnu" ? k : (isDecadeMode ? k+"s" : k)));
+    
+    document.getElementById("yearTitle").innerText = isDecadeMode ? "Livres par décennie" : "Livres par année";
+    createChart("yearChart", "bar", labels, sortedKeys.map(k=>yearCounts[k]), "Livres", "#007bff");
+
+    // 2. Langues
+    const langs = {};
+    allBooks.forEach(b => { const l = b.langue || "Inconnue"; langs[l] = (langs[l]||0)+1; });
+    createChart("langChart", "doughnut", Object.keys(langs), Object.values(langs), "Langues");
+
+    // 3. Qualité
+    let q = {r:0, c:0, i:0, count:0};
+    allBooks.forEach(b => {
+        if(b.etat) { q.r+=b.etat.reliure; q.c+=b.etat.couverture; q.i+=b.etat.interieur; q.count++; }
+    });
+    const avg = q.count > 0 ? [q.r/q.count, q.c/q.count, q.i/q.count] : [0,0,0];
+    createChart("qualityChart", "radar", ["Reliure", "Couverture", "Intérieur"], avg, "Moyenne", "rgba(255, 99, 132, 0.5)");
+
+    // 4. Tags
+    const tagC = {};
+    allBooks.forEach(b => { if(b.tags) b.tags.forEach(t => { const n = allTagsMap[t] || t; tagC[n] = (tagC[n]||0)+1; })});
+    const sortedTags = Object.entries(tagC).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    createChart("tagsChart", "bar", sortedTags.map(s=>s[0]), sortedTags.map(s=>s[1]), "Livres", "#28a745", true);
+
+    // 5. Auteurs
+    const autC = {};
+    allBooks.forEach(b => { 
+        const a = b.auteur || "Inconnu"; 
+        if (filterAut && a.toLowerCase().includes("inconnu")) return;
+        autC[a] = (autC[a]||0)+1; 
+    });
+    const topA = Object.entries(autC).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    const tbody = document.getElementById("topAuthorsTable").querySelector("tbody");
+    tbody.innerHTML = topA.map(a => `<tr><td>${a[0]}</td><td>${a[1]}</td></tr>`).join("");
+}
+
+function createChart(id, type, labels, data, label, color, isHorizontal = false) {
+    if (charts[id]) charts[id].destroy();
+    const ctx = document.getElementById(id).getContext('2d');
+    charts[id] = new Chart(ctx, {
+        type: type,
+        data: {
+            labels: labels,
+            datasets: [{
+                label: label,
+                data: data,
+                backgroundColor: type === 'doughnut' ? labels.map((_, i) => `hsl(${i * 50}, 70%, 60%)`) : color,
+                fill: type === 'radar'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            indexAxis: isHorizontal ? 'y' : 'x',
+            scales: type === 'radar' ? { r: { min: 0, max: 10 } } : {}
+        }
+    });
+}
 </script>
 </body>
 </html>
