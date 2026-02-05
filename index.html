@@ -203,8 +203,22 @@ function sortBooks(arr) {
       case "ajout_desc": return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
       case "alpha_asc": return (a.titre || "").localeCompare(b.titre || "");
       case "alpha_desc": return (b.titre || "").localeCompare(a.titre || "");
-      case "date_asc": return (parseInt(a.annee) || 0) - (parseInt(b.annee) || 0);
-      case "date_desc": return (parseInt(b.annee) || 0) - (parseInt(a.annee) || 0);
+      case "date_asc": {
+        const valA = parseInt(a.annee);
+        const valB = parseInt(b.annee);
+        // Si l'un est inconnu, on le pousse à la fin
+        if (isNaN(valA)) return 1;
+        if (isNaN(valB)) return -1;
+        return valA - valB;
+      }
+      case "date_desc": {
+        const valA = parseInt(a.annee);
+        const valB = parseInt(b.annee);
+        // Même en descendant, l'inconnu va à la fin
+        if (isNaN(valA)) return 1;
+        if (isNaN(valB)) return -1;
+        return valB - valA;
+      }
       case "etat_best": return avgEtat(b) - avgEtat(a);
       case "etat_worst": return avgEtat(a) - avgEtat(b);
       default: return 0;
