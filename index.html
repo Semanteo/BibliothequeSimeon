@@ -10,12 +10,14 @@ header span { font-size:1.5em; font-weight:bold; }
 #search-bar { padding:15px; background:white; box-shadow:0 2px 4px rgba(0,0,0,0.1); display:flex; flex-direction:column; gap:10px; }
 #search-bar div { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
 #search-input, #yearMin, #yearMax { padding:10px; font-size:1em; border-radius:5px; border:1px solid #ccc; width:120px; }
-#search-btn, #resetBtn, #downloadResultsBtn { padding:10px 15px; border:none; border-radius:5px; background:#007bff; color:white; cursor:pointer; }
-#search-btn:hover, #resetBtn:hover, #downloadResultsBtn:hover { background:#0056b3; }
+#search-btn, #resetBtn, #downloadResultsBtn, #shareBtn { padding:10px 15px; border:none; border-radius:5px; background:#007bff; color:white; cursor:pointer; font-weight: bold; }
+#search-btn:hover, #resetBtn:hover, #downloadResultsBtn:hover, #shareBtn:hover { background:#0056b3; }
+#shareBtn { background: #28a745; }
+#shareBtn:hover { background: #1e7e34; }
 #tags-bar { display:flex; flex-wrap:wrap; gap:10px; margin-top:5px; }
 .tag-pill { padding:5px 12px; border-radius:20px; cursor:pointer; color:black; font-size:0.9em; transition: transform 0.2s, border 0.2s; user-select:none; }
 .tag-pill:hover { transform: scale(1.05); }
-.tag-selected { border:2px solid black; }
+.tag-selected { border:2px solid black; box-shadow: 0 0 5px rgba(0,0,0,0.2); }
 #controls { display:flex; justify-content:space-between; align-items:center; padding:10px 20px; background:white; box-shadow:0 2px 4px rgba(0,0,0,0.1); margin-top:10px; border-radius:8px; }
 #controls select { padding:5px 8px; border-radius:5px; border:1px solid #ccc; }
 #liste { display:grid; grid-template-columns: repeat(auto-fill,minmax(220px,1fr)); gap:20px; padding:20px; }
@@ -25,37 +27,11 @@ header span { font-size:1.5em; font-weight:bold; }
 .book-card h3 { margin:0 0 5px 0; font-size:1.2em; }
 .book-card p { margin:0; color:#555; font-size:0.9em; }
 .book-card a { display:inline-block; margin-top:8px; color:#007bff; text-decoration:none; font-weight:bold; }
-.book-card a:hover { color:#0056b3; }
 #pagination { display:flex; justify-content:center; gap:5px; margin:20px 0; }
 #pagination button { padding:5px 10px; border-radius:5px; border:1px solid #007bff; background:white; color:#007bff; cursor:pointer; }
-#pagination button:hover { background:#007bff; color:white; }
 #pagination button:disabled { background:#007bff; color:white; cursor:default; }
-header button {
-  padding: 8px 15px;
-  font-size: 0.9em;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-  background: #007bff;
-  color: white;
-  font-weight: bold;
-  transition: background 0.2s;
-}
-
-header button:hover {
-  background: #0056b3;
-}
-
-header button:disabled {
-  background: #e0e0e0;
-  color: #888;
-  cursor: default;
-}
-
-header button + button {
-  margin-left: 10px;
-}
-
+header button { padding: 8px 15px; font-size: 0.9em; border: none; border-radius: 5px; cursor: pointer; background: #007bff; color: white; font-weight: bold; }
+header button + button { margin-left: 10px; }
 </style>
 </head>
 <body>
@@ -76,6 +52,7 @@ header button + button {
     <button id="search-btn">🔍 Rechercher</button>
     <button id="resetBtn">↺ Réinitialiser</button>
     <button id="downloadResultsBtn">📥 Télécharger les résultats</button>
+    <button id="shareBtn">🔗 Partager la recherche</button>
   </div>
   <div id="tags-bar">Chargement des tags...</div>
 </div>
@@ -91,16 +68,16 @@ header button + button {
       <option value="100">100</option>
     </select>
     <label for="sortBy">Trier par :</label>
-    <select id="sortBy" style="padding:5px;">
-    <option selected value="date_asc">Année ↑</option>
-    <option value="date_desc">Année ↓</option>
-    <option value="alpha_asc">Titre A → Z</option>
-    <option value="alpha_desc">Titre Z → A</option>
-    <option value="ajout_asc">Date d'ajout ↑</option>
-    <option value="ajout_desc">Date d'ajout ↓</option>
-    <option value="etat_best">Meilleur état → Pire</option>
-    <option value="etat_worst">Pire état → Meilleur</option>
-  </select>
+    <select id="sortBy">
+      <option selected value="date_asc">Année ↑</option>
+      <option value="date_desc">Année ↓</option>
+      <option value="alpha_asc">Titre A → Z</option>
+      <option value="alpha_desc">Titre Z → A</option>
+      <option value="ajout_asc">Date d'ajout ↑</option>
+      <option value="ajout_desc">Date d'ajout ↓</option>
+      <option value="etat_best">Meilleur état → Pire</option>
+      <option value="etat_worst">Pire état → Meilleur</option>
+    </select>
   </div>
 </div>
 
@@ -125,15 +102,21 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
 
+let allBooks = [];
+let allTags = [];
+let activeTags = new Set();
+let searchTerm = "";
+let yearMin = null;
+let yearMax = null;
+let currentPage = 1;
+let perPage = 20;
+
 // ---------------- AUTH ----------------
-const loginBtn = document.getElementById("loginBtn");
-const registerBtn = document.getElementById("registerBtn");
-const logoutBtn = document.getElementById("logoutBtn");
-
-loginBtn.onclick = () => window.location.href = "login.html";
-registerBtn.onclick = () => window.location.href = "register.html";
-
 onAuthStateChanged(auth, async user => {
+  const loginBtn = document.getElementById("loginBtn");
+  const registerBtn = document.getElementById("registerBtn");
+  const logoutBtn = document.getElementById("logoutBtn");
+
   if(user){
     logoutBtn.style.display = "inline-block";
     registerBtn.style.display = "none";
@@ -147,73 +130,93 @@ onAuthStateChanged(auth, async user => {
     }
   } else {
     loginBtn.textContent="Se connecter";
-    loginBtn.disabled=false;
+    loginBtn.onclick = () => window.location.href = "login.html";
     logoutBtn.style.display="none";
     registerBtn.style.display="inline-block";
   }
 });
 
-logoutBtn.onclick = async()=> {
-  await signOut(auth);
-  loginBtn.textContent="Se connecter";
-  loginBtn.disabled=false;
-  logoutBtn.style.display="none";
-  registerBtn.style.display="inline-block";
-};
+document.getElementById("logoutBtn").onclick = () => signOut(auth);
 
-// ---------------- DATA ----------------
-let allBooks = [];
-let allTags = [];
-let activeTags = new Set();
-let searchTerm = "";
-let yearMin = null;
-let yearMax = null;
-let currentPage = 1;
-let perPage = parseInt(document.getElementById("perPageSelect").value);
+// ---------------- NAVIGATION URL ----------------
+function updateURL() {
+  const params = new URLSearchParams();
+  
+  if (searchTerm) params.set("s", searchTerm);
+  if (yearMin) params.set("min", yearMin);
+  if (yearMax) params.set("max", yearMax);
+  
+  if (activeTags.size > 0) {
+    const names = Array.from(activeTags).map(id => allTags.find(t => t.id === id)?.name).filter(n => n);
+    params.set("tag", names.join(","));
+  }
 
-// calcul moyenne état
+  const sort = document.getElementById("sortBy").value;
+  params.set("sort", sort);
+
+  const newUrl = window.location.pathname + "?" + params.toString();
+  window.history.pushState({}, "", newUrl);
+}
+
+function applyFiltersFromURL() {
+  const params = new URLSearchParams(window.location.search);
+  
+  // Lecture du tag
+  const urlTags = params.get("tag");
+  if (urlTags) {
+    const names = urlTags.split(",");
+    names.forEach(n => {
+      const tag = allTags.find(t => t.name.toLowerCase() === n.toLowerCase());
+      if (tag) {
+        activeTags.add(tag.id);
+        const pill = document.querySelector(`.tag-pill[data-id="${tag.id}"]`);
+        if (pill) pill.classList.add("tag-selected");
+      }
+    });
+  }
+
+  searchTerm = params.get("s") || "";
+  document.getElementById("search-input").value = searchTerm;
+  
+  yearMin = params.get("min") ? parseInt(params.get("min")) : null;
+  document.getElementById("yearMin").value = yearMin || "";
+  
+  yearMax = params.get("max") ? parseInt(params.get("max")) : null;
+  document.getElementById("yearMax").value = yearMax || "";
+
+  const sort = params.get("sort");
+  if (sort) document.getElementById("sortBy").value = sort;
+}
+
+// ---------------- LOGIQUE ----------------
 function avgEtat(b) {
   if (!b.etat) return 0;
   const { reliure=0, couverture=0, interieur=0 } = b.etat;
   return (reliure + couverture + interieur) / 3;
 }
 
-// Tri
 function sortBooks(arr) {
   const sortBy = document.getElementById("sortBy").value;
-
   return arr.slice().sort((a, b) => {
     switch (sortBy) {
-      case "ajout_asc":
-        return (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0);
-      case "ajout_desc":
-        return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
-      case "alpha_asc":
-        return (a.titre || "").localeCompare(b.titre || "");
-      case "alpha_desc":
-        return (b.titre || "").localeCompare(a.titre || "");
-      case "date_asc":
-        return (parseInt(a.annee) || 0) - (parseInt(b.annee) || 0);
-      case "date_desc":
-        return (parseInt(b.annee) || 0) - (parseInt(a.annee) || 0);
-      case "etat_best":
-        return avgEtat(b) - avgEtat(a); // meilleur → pire
-      case "etat_worst":
-        return avgEtat(a) - avgEtat(b); // pire → meilleur
-      default:
-        return 0;
+      case "ajout_asc": return (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0);
+      case "ajout_desc": return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
+      case "alpha_asc": return (a.titre || "").localeCompare(b.titre || "");
+      case "alpha_desc": return (b.titre || "").localeCompare(a.titre || "");
+      case "date_asc": return (parseInt(a.annee) || 0) - (parseInt(b.annee) || 0);
+      case "date_desc": return (parseInt(b.annee) || 0) - (parseInt(a.annee) || 0);
+      case "etat_best": return avgEtat(b) - avgEtat(a);
+      case "etat_worst": return avgEtat(a) - avgEtat(b);
+      default: return 0;
     }
   });
 }
 
-// Charger livres
 async function loadBooks() {
   const snapshot = await getDocs(collection(db,"books"));
   allBooks = snapshot.docs.map(d=>({id:d.id, ...d.data()}));
-  renderBooks();
 }
 
-// Charger tags
 async function loadTags() {
   const tagsBar = document.getElementById("tags-bar");
   tagsBar.innerHTML = "";
@@ -222,8 +225,9 @@ async function loadTags() {
   allTags.forEach(tag=>{
     const pill = document.createElement("div");
     pill.className="tag-pill";
+    pill.dataset.id = tag.id;
     pill.textContent=`#${tag.name}`;
-    pill.style.background = tag.color || "#666";
+    pill.style.background = tag.color || "#ccc";
     pill.onclick = () => {
       if(activeTags.has(tag.id)){
         activeTags.delete(tag.id);
@@ -233,22 +237,20 @@ async function loadTags() {
         pill.classList.add("tag-selected");
       }
       currentPage=1;
+      updateURL();
       renderBooks();
     };
     tagsBar.appendChild(pill);
   });
 }
 
-// ---------------- RENDER ----------------
 function renderBooks() {
   const listDiv = document.getElementById("liste");
   listDiv.innerHTML = "";
 
   let filtered = allBooks.filter(b=>{
     let keep=true;
-    if(searchTerm.trim() && !(b.titre?.toLowerCase().includes(searchTerm) || b.auteur?.toLowerCase().includes(searchTerm) || b.remarques?.toLowerCase().includes(searchTerm))){
-      keep=false;
-    }
+    if(searchTerm.trim() && !(b.titre?.toLowerCase().includes(searchTerm) || b.auteur?.toLowerCase().includes(searchTerm) || b.remarques?.toLowerCase().includes(searchTerm))) keep=false;
     if(activeTags.size>0 && (!b.tags || ![...activeTags].every(t=>b.tags.includes(t)))) keep=false;
     const anneeNum = parseInt(b.annee);
     if(!isNaN(anneeNum)){
@@ -258,96 +260,66 @@ function renderBooks() {
     return keep;
   });
 
-  // appliquer tri
   filtered = sortBooks(filtered);
-
-  // compteur
   document.getElementById("resultCount").textContent = filtered.length;
-  if(filtered.length===0){ listDiv.innerHTML="<p>Aucun livre trouvé.</p>"; return; }
-
-  // pagination
+  
   const start = (currentPage-1)*perPage;
-  const end = start+perPage;
-  const pagedBooks = filtered.slice(start,end);
+  const pagedBooks = filtered.slice(start, start + perPage);
+
+  if(pagedBooks.length===0) { listDiv.innerHTML="<p>Aucun livre trouvé.</p>"; }
 
   pagedBooks.forEach(b=>{
-    console.log(b)
     const firstPhoto = (b.photos && b.photos.length>0)?b.photos[0]:"";
-    const anneeText = b.annee ? ` (${b.annee})` : "";
     const card = document.createElement("div");
     card.className="book-card";
     card.innerHTML=`
       ${firstPhoto? `<img src="${firstPhoto}" alt="Couverture">`:""}
       <h3>${b.titre??"Sans titre"}</h3>
-      <p>${b.auteur??"?"}${anneeText}</p>
+      <p>${b.auteur??"?"} ${b.annee ? `(${b.annee})` : ""}</p>
       <a href="book.html?id=${b.id}">Voir détails →</a>
     `;
     listDiv.appendChild(card);
   });
 
-  // bouton télécharger
-  document.getElementById("downloadResultsBtn").onclick = () => {
-    if (!filtered || filtered.length === 0) {
-      alert("Aucun livre à télécharger !");
-      return;
-    }
-    const lines = filtered.map(b => {
-      const etat = b.etat 
-        ? `Reliure:${b.etat.reliure} Couverture:${b.etat.couverture} Intérieur:${b.etat.interieur}`
-        : "Inconnu";
-      return `${b.titre || "Inconnu"} - ${b.auteur || "Inconnu"} - ${b.annee || "Inconnue"} - ${etat} - (https://semanteo.is-a.dev/BibliothequeSimeon/book.html?id=${b.id})`;
-    });
-    const blob = new Blob([lines.join("\n")], {type:"text/plain"});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "livres_resultats.txt";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
-  // pagination boutons
+  // Pagination
   const totalPages = Math.ceil(filtered.length/perPage);
-  let paginationDiv = document.getElementById("pagination");
-  if(!paginationDiv){
-    paginationDiv = document.createElement("div");
-    paginationDiv.id="pagination";
-    listDiv.after(paginationDiv);
-  }
-  paginationDiv.innerHTML = "";
-  for(let i=1;i<=totalPages;i++){
+  let pagDiv = document.getElementById("pagination") || document.createElement("div");
+  pagDiv.id = "pagination";
+  listDiv.after(pagDiv);
+  pagDiv.innerHTML = "";
+  for(let i=1; i<=totalPages; i++){
     const btn = document.createElement("button");
     btn.textContent=i;
     btn.disabled = (i===currentPage);
-    btn.onclick = ()=>{ currentPage=i; renderBooks(); };
-    paginationDiv.appendChild(btn);
+    btn.onclick = ()=>{ currentPage=i; renderBooks(); window.scrollTo(0,0); };
+    pagDiv.appendChild(btn);
   }
 }
 
 // ---------------- EVENTS ----------------
 document.getElementById("search-btn").onclick = () => {
   searchTerm = document.getElementById("search-input").value.toLowerCase();
-  const minVal = document.getElementById("yearMin").value;
-  const maxVal = document.getElementById("yearMax").value;
-  yearMin = minVal ? parseInt(minVal) : null;
-  yearMax = maxVal ? parseInt(maxVal) : null;
+  yearMin = parseInt(document.getElementById("yearMin").value) || null;
+  yearMax = parseInt(document.getElementById("yearMax").value) || null;
   currentPage = 1;
+  updateURL();
   renderBooks();
 };
 
 document.getElementById("resetBtn").onclick = () => {
-  searchTerm = "";
-  yearMin = null;
-  yearMax = null;
-  activeTags.clear();
+  searchTerm = ""; yearMin = null; yearMax = null; activeTags.clear();
   document.getElementById("search-input").value = "";
   document.getElementById("yearMin").value = "";
   document.getElementById("yearMax").value = "";
   document.querySelectorAll(".tag-pill").forEach(p=>p.classList.remove("tag-selected"));
+  window.history.pushState({}, "", window.location.pathname);
   currentPage = 1;
   renderBooks();
+};
+
+document.getElementById("shareBtn").onclick = () => {
+  updateURL();
+  navigator.clipboard.writeText(window.location.href).then(() => alert("Lien de recherche copié !"));
 };
 
 document.getElementById("perPageSelect").onchange = (e) => {
@@ -357,14 +329,15 @@ document.getElementById("perPageSelect").onchange = (e) => {
 };
 
 document.getElementById("sortBy").onchange = () => {
-  currentPage = 1;
+  updateURL();
   renderBooks();
 };
 
-// ---------------- LOAD INIT ----------------
 window.onload = async() => {
-  await loadBooks();
   await loadTags();
+  await loadBooks();
+  applyFiltersFromURL();
+  renderBooks();
 };
 </script>
 </body>

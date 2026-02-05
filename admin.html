@@ -6,11 +6,16 @@
 <style>
 body { font-family: sans-serif; max-width: 900px; margin: auto; padding: 20px; background:#f5f5f5; }
 h1 { text-align:center; color:#007bff; }
-#search-bar { padding:15px; background:white; box-shadow:0 2px 4px rgba(0,0,0,0.1); display:flex; flex-direction:column; gap:10px; margin-bottom:20px; }
+#search-bar { padding:15px; background:white; box-shadow:0 2px 4px rgba(0,0,0,0.1); display:flex; flex-direction:column; gap:10px; margin-bottom:20px; border-radius: 8px; }
 #search-bar div { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
 #search-input, #yearMin, #yearMax { padding:10px; font-size:1em; border-radius:5px; border:1px solid #ccc; width:120px; }
 #search-btn { padding:10px 15px; border:none; border-radius:5px; background:#007bff; color:white; cursor:pointer; }
 #search-btn:hover { background:#0056b3; }
+
+/* Style pour la barre de filtres spécifiques */
+.filters-check { border-top: 1px solid #eee; padding-top: 10px; margin-top: 5px; font-size: 0.9em; display: flex; gap: 15px; flex-wrap: wrap; color: #d9534f; font-weight: bold; }
+.filters-check label { cursor: pointer; display: flex; align-items: center; gap: 5px; }
+
 #tags-bar { display:flex; flex-wrap:wrap; gap:10px; margin-top:5px; }
 .tag-pill { padding:5px 12px; border-radius:20px; cursor:pointer; color:black; font-size:0.9em; transition: transform 0.2s; user-select:none; background:#ccc; }
 .tag-pill:hover { transform: scale(1.05); }
@@ -20,12 +25,9 @@ h1 { text-align:center; color:#007bff; }
 .book-card img { width:100%; height:180px; object-fit:cover; border-radius:5px; margin-bottom:10px; }
 .book-card h3 { margin:0 0 5px 0; font-size:1.2em; }
 .book-card p { margin:0; color:#555; font-size:0.9em; }
-.modifyBtn { background:#007bff; color:white; border:none; border-radius:5px; padding:6px 10px; margin-top:5px; cursor:pointer; }
-.modifyBtn:hover { background:#0056b3; }
+.modifyBtn { background:#007bff; color:white; border:none; border-radius:5px; padding:6px 10px; margin-top:10px; cursor:pointer; }
 .deleteBtn { background:#dc3545; color:white; border:none; border-radius:5px; padding:6px 10px; margin-top:5px; cursor:pointer; }
-.deleteBtn:hover { background:#a71d2a; }
 #addNew, #tagsAdmin, #statsAdmin, #downloadBtn { background:#28a745; color:white; padding:10px 15px; margin-bottom:20px; display:inline-block; border-radius:5px; text-decoration:none; margin-right:10px; }
-#addNew:hover, #tagsAdmin:hover, #statsAdmin:hover, #downloadBtn:hover { background:#1e7e34; }
 </style>
 </head>
 <body>
@@ -45,6 +47,12 @@ h1 { text-align:center; color:#007bff; }
     <input type="number" id="yearMax" placeholder="Année max">
     <button id="search-btn">🔍 Rechercher</button>
   </div>
+  <div class="filters-check">
+    <span>🔍 Afficher seulement :</span>
+    <label><input type="checkbox" id="seulementInconnuAuteur"> Auteur "Inconnu"</label>
+    <label><input type="checkbox" id="seulementInconnuAnnee"> Année "Inconnue"</label>
+    <label><input type="checkbox" id="seulementInconnuLangue"> Langue "Inconnue"</label>
+  </div>
   <div id="tags-bar">Chargement des tags...</div>
 </div>
 
@@ -62,8 +70,7 @@ const firebaseConfig = {
     projectId: "livres-a48d2",
     storageBucket: "livres-a48d2.firebasestorage.app",
     messagingSenderId: "444992460",
-    appId: "1:444992460:web:e7e507c90373118148ab69",
-    measurementId: "G-YKS4WR6L89"
+    appId: "1:444992460:web:e7e507c90373118148ab69"
 };
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -79,51 +86,33 @@ let searchTerm = "";
 let yearMin = null;
 let yearMax = null;
 
-// Vérifier si admin
 onAuthStateChanged(auth, async (user) => {
-  if (!user) {
-    // pas connecté → retour accueil
-    window.location.href = "index.html";
-    return;
-  }
-
+  if (!user) { window.location.href = "index.html"; return; }
   const adminDoc = await getDoc(doc(db, "admins", user.uid));
-  if (!adminDoc.exists() || adminDoc.data().role !== "admin") {
-    // pas admin → retour accueil
-    window.location.href = "index.html";
+  if (adminDoc.exists() && adminDoc.data().role === "admin") {
+    await loadTags();
+    await loadBooks();
   } else {
-    console.log("✅ Accès admin confirmé");
-    // ici vous pouvez charger vos fonctions admin (par ex: loadBooks, loadTags…)
+    window.location.href = "index.html";
   }
 });
 
-async function deletePhotoFromUrl(url){
-  try{
-    const path = decodeURIComponent(url.split("/o/")[1].split("?")[0]);
-    const fileRef = ref(storage,path);
-    await deleteObject(fileRef);
-  } catch(e){ console.log("Erreur suppression photo :", e); }
-}
-
 async function loadBooks(){
-  const container = document.getElementById("booksContainer");
-  container.innerHTML = "Chargement...";
   const snapshot = await getDocs(collection(db,"books"));
   allBooks = snapshot.docs.map(d=>({id:d.id, ...d.data()}));
   renderBooks();
 }
 
 async function loadTags(){
-  const tagsBar = document.getElementById("tags-bar");
-  tagsBar.innerHTML = "";
   const snapshot = await getDocs(collection(db,"tags"));
   allTags = snapshot.docs.map(d=>({id:d.id, ...d.data()}));
+  const tagsBar = document.getElementById("tags-bar");
+  tagsBar.innerHTML = "";
   allTags.forEach(tag=>{
     const pill = document.createElement("div");
     pill.className="tag-pill";
     pill.textContent=`#${tag.name}`;
     pill.style.background=tag.color || "#ccc";
-    pill.style.color="black";
     pill.onclick=()=>{
       if(activeTags.has(tag.id)){
         activeTags.delete(tag.id);
@@ -142,13 +131,23 @@ function renderBooks(){
   const container = document.getElementById("booksContainer");
   container.innerHTML = "";
 
-  const user = auth.currentUser;
-  const adminCheck = user ? true : false;
+  const showOnlyUnknownAut = document.getElementById("seulementInconnuAuteur").checked;
+  const showOnlyUnknownAnn = document.getElementById("seulementInconnuAnnee").checked;
+  const showOnlyUnknownLang = document.getElementById("seulementInconnuLangue").checked;
 
   let filtered = allBooks.filter(b=>{
     let keep=true;
+
+    // Filtres de recherche classiques
     if(searchTerm.trim() && !(b.titre?.toLowerCase().includes(searchTerm) || b.auteur?.toLowerCase().includes(searchTerm))) keep=false;
     if(activeTags.size>0 && (!b.tags || ![...activeTags].every(t=>b.tags.includes(t)))) keep=false;
+    
+    // LOGIQUE D'AFFICHAGE DES DONNÉES MANQUANTES
+    // Si la case est cochée, on ne garde QUE ce qui est "Inconnu"
+    if(showOnlyUnknownAut && (b.auteur && !b.auteur.toLowerCase().includes("inconnu"))) keep = false;
+    if(showOnlyUnknownAnn && (b.annee && b.annee !== "")) keep = false;
+    if(showOnlyUnknownLang && (b.langue && !b.langue.toLowerCase().includes("inconnu"))) keep = false;
+
     const anneeNum = parseInt(b.annee);
     if(!isNaN(anneeNum)){
       if(yearMin!==null && anneeNum<yearMin) keep=false;
@@ -157,93 +156,44 @@ function renderBooks(){
     return keep;
   });
 
-   // Tri chronologique : du plus ancien au plus récent
-  filtered.sort((a, b) => { 
-    const aSeconds = a.createdAt?.seconds || 0;
-    const bSeconds = b.createdAt?.seconds || 0;
-    return bSeconds - aSeconds; // Inverser b et a pour avoir le plus récent en haut
-  });
+  filtered.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
 
-  if(filtered.length===0){
-    container.innerHTML="<p>Aucun livre trouvé.</p>";
-    return;
-  }
+  if(filtered.length===0){ container.innerHTML="<p>Aucun livre correspondant.</p>"; return; }
 
   filtered.forEach(b=>{
-    const firstPhoto = (b.photos && b.photos.length>0)?b.photos[0]:"";
-    const anneeText = b.annee ? ` (${b.annee})` : "";
+    const firstPhoto = b.photos?.[0] || "";
     const card = document.createElement("div");
     card.className="book-card";
     card.innerHTML=`
       ${firstPhoto? `<img src="${firstPhoto}" alt="Couverture">`:""}
       <h3>${b.titre??"Sans titre"}</h3>
-      <p>${b.auteur??"?"}${anneeText}</p>
+      <p><b>Auteur:</b> ${b.auteur??"Inconnu"}</p>
+      <p><b>Année:</b> ${b.annee || "Inconnue"}</p>
+      <p><b>Langue:</b> ${b.langue || "Inconnue"}</p>
+      <button class="modifyBtn" onclick="window.location.href='book_admin.html?id=${b.id}'">✏️ Modifier</button>
+      <button class="deleteBtn" id="del-${b.id}">🗑 Supprimer</button>
     `;
-
-    if(adminCheck){
-      const modifyBtn = document.createElement("button");
-      modifyBtn.textContent="✏️ Modifier";
-      modifyBtn.className="modifyBtn";
-      modifyBtn.onclick = ()=> window.location.href=`book_admin.html?id=${b.id}`;
-
-      const deleteBtn = document.createElement("button");
-      deleteBtn.textContent="🗑 Supprimer";
-      deleteBtn.className="deleteBtn";
-      deleteBtn.onclick = async ()=>{
-        if(!confirm(`Supprimer le livre "${b.titre}" ?`)) return;
-        if(b.photos) for(const url of b.photos) await deletePhotoFromUrl(url);
-        await deleteDoc(doc(db,"books",b.id));
-        loadBooks();
-      };
-
-      card.appendChild(modifyBtn);
-      card.appendChild(deleteBtn);
-    }
-
     container.appendChild(card);
+    
+    document.getElementById(`del-${b.id}`).onclick = async () => {
+      if(!confirm(`Supprimer "${b.titre}" ?`)) return;
+      await deleteDoc(doc(db,"books",b.id));
+      loadBooks();
+    };
   });
 }
 
+// Relancer le rendu dès qu'on coche une case
+document.querySelectorAll('.filters-check input').forEach(cb => {
+    cb.onchange = renderBooks;
+});
+
 document.getElementById("search-btn").onclick = ()=>{
   searchTerm = document.getElementById("search-input").value.toLowerCase();
-  const minVal = document.getElementById("yearMin").value;
-  const maxVal = document.getElementById("yearMax").value;
-  yearMin = minVal ? parseInt(minVal) : null;
-  yearMax = maxVal ? parseInt(maxVal) : null;
+  yearMin = parseInt(document.getElementById("yearMin").value) || null;
+  yearMax = parseInt(document.getElementById("yearMax").value) || null;
   renderBooks();
 };
-
-// Fonction pour télécharger le fichier
-document.getElementById("downloadBtn").onclick = async () => {
-    try {
-        const booksSnap = await getDocs(collection(db,"books"));
-        const lines = booksSnap.docs.map(doc => {
-            const b = doc.data();
-            const etat = b.etat 
-                ? `Reliure:${b.etat.reliure} Couverture:${b.etat.couverture} Intérieur:${b.etat.interieur}`
-                : "Inconnu";
-            return `${b.titre || "Inconnu"} - ${b.auteur || "Inconnu"} - ${b.annee || "Inconnue"} - ${etat}`;
-        });
-        const blob = new Blob([lines.join("\n")], {type:"text/plain"});
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "livres.txt";
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    } catch(err) {
-        alert("Erreur lors de la récupération des livres : " + err.message);
-        console.error(err);
-    }
-};
-
-onAuthStateChanged(auth, async user=>{
-  if(!user) window.location.href="index.html";
-  await loadTags();
-  await loadBooks();
-});
 </script>
 </body>
 </html>
