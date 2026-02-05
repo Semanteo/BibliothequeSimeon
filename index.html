@@ -331,6 +331,29 @@ document.getElementById("resetBtn").onclick = () => {
   renderBooks();
 };
 
+// bouton télécharger
+document.getElementById("downloadResultsBtn").onclick = () => {
+  if (!filtered || filtered.length === 0) {
+    alert("Aucun livre à télécharger !");
+    return;
+  }
+  const lines = filtered.map(b => {
+    const etat = b.etat 
+      ? `Reliure:${b.etat.reliure} Couverture:${b.etat.couverture} Intérieur:${b.etat.interieur}`
+      : "Inconnu";
+    return `${b.titre || "Inconnu"} - ${b.auteur || "Inconnu"} - ${b.annee || "Inconnue"} - ${etat} - (https://semanteo.is-a.dev/BibliothequeSimeon/book.html?id=${b.id})`;
+  });
+  const blob = new Blob([lines.join("\n")], {type:"text/plain"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "livres_resultats.txt";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
 document.getElementById("shareBtn").onclick = () => {
   updateURL();
   navigator.clipboard.writeText(window.location.href).then(() => alert("Lien de recherche copié !"));
